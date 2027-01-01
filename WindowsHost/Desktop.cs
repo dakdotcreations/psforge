@@ -37,7 +37,7 @@ public sealed class Storage : IPlatformService
     }
     public Task SharePdfAsync()=>MainThread.InvokeOnMainThreadAsync(()=>{
         if(View?.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.WebView2 web)
-            web.CoreWebView2.ShowPrintUI();
+            web.CoreWebView2.ShowPrintUI(Microsoft.Web.WebView2.Core.CoreWebView2PrintDialogKind.Browser);
         else throw new InvalidOperationException("The print view is still loading.");
     });
     public async Task<string?> CapturePhotoAsync(){

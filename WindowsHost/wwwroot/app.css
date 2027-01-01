@@ -29,7 +29,7 @@ aside svg{flex-shrink:0}
 .brand b{overflow:hidden;text-overflow:ellipsis}
 .avatar,.portrait{display:grid;place-items:center;border-radius:12px;background:var(--accent);color:var(--on);font-size:17px;font-weight:600;width:36px;height:36px;overflow:hidden;flex:none}
 .avatar img,.portrait{width:100%;height:100%;object-fit:contain;background:white}.portrait{width:68px;height:68px;border:1px solid var(--line)}
-.avatar img{min-height:0}
+.avatar img{min-height:0;display:block}
 aside button:hover{color:var(--text)}
 aside .selected{background:var(--panel);box-shadow:inset 3px 0 var(--accent),0 1px 4px #00000008;color:var(--accent);font-weight:600}
 .logout{margin-top:auto}.compact{--nav:68px}.compact aside span,.compact .brand b{display:none}
