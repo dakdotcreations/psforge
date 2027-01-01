@@ -1,0 +1,75 @@
+@inject IPlatformService Platform
+@inject IJSRuntime JS
+<div class="row tools">
+<select aria-label="Print template" @bind="style"><option>Letterhead</option><option>Minimal</option><option>Unbranded</option></select>
+<button class="end" @onclick="Excel">Export Excel</button>
+<button class="primary" @onclick="Print">Print / Save PDF</button></div>
+@if(message!=""){<p class="tools">@message</p>}
+<div class="paper @style">
+@if(style!="Unbranded"){
+<div class="mast">
+@if(Data.Logo!=""){<img src="@Data.Logo" alt="Company logo"/>}
+<div><h2>@Data.Company</h2><p>@Data.Contact</p><p>@Data.Phone @Data.Email</p></div>
+</div>}
+<div class="row title"><h1>@title</h1><div class="end">@reference<small>@date</small></div></div>
+<small>@subject</small><h3>@name</h3><p>@details</p>
+<table><thead><tr>@foreach(var col in rows[0]){<th>@col</th>}</tr></thead>
+<tbody>@foreach(var values in rows.Skip(1)){
+<tr>@for(int n=0;n<values.Length;n++){
+ <td data-label="@rows[0][n]">@(values[n] is decimal d?Money(d):values[n])</td>
+}</tr>}</tbody></table>
+<div class="total"><b>@label</b><strong>UGX @Money(total)</strong></div>
+@if(Kind=="Quotation"&&Data.Terms!=""){<h4>Terms</h4><p>@Data.Terms</p>}
+<div class="signatures"><span>Prepared by</span><span>@(Kind=="Quotation"?"Client acceptance":"Received by")</span></div>
+</div>
+@code{
+ [Parameter]public Workspace Data{get;set;}=new();
+ [Parameter]public string Kind{get;set;}="";
+ [Parameter]public string Record{get;set;}="";
+ string style="",message="",title="",reference="",date="",name="",details="",label="",subject="";
+ decimal total;
+ List<object[]> rows=[];
+ protected override void OnInitialized()=>style=Data.Template;
+ protected override void OnParametersSet(){
+    rows=[];title=Kind;details="";reference=Kind[..1]+"-"+Record[..Math.Min(8,Record.Length)].ToUpperInvariant();
+    date=DateTime.Today.ToString("dd MMM yyyy");
+    if(Kind=="Statement"){
+        var worker=Data.Staff.First(x=>x.Id==Record);name=worker.Name;details=worker.Number;subject="Employee";
+        rows.Add(["Date","Details","Credit","Debit"]);
+        foreach(var a in Data.Earnings(Record))rows.Add([Day(a.Date),a.Label,a.Amount,0m]);
+        foreach(var t in Data.Payments.Where(x=>x.Owner==Record))rows.Add([Day(t.Date),t.Kind+" / "+t.Note,0m,t.Amount]);
+        rows=rows.Take(1).Concat(rows.Skip(1).OrderBy(r=>r[0])).ToList();
+        label="Balance";total=Data.Balance(worker);
+    }else if(Kind=="Voucher"){
+        var t=Data.Payments.First(x=>x.Id==Record);
+        name=t.Name;title=t.Kind+" voucher";subject=t.Kind is "Expense" or "Receipt"?"Project":"Employee";date=Day(t.Date);
+        rows.Add(["Reference","Recorded by","Amount"]);rows.Add([t.Note,t.By,t.Amount]);label=t.Kind;total=t.Amount;
+    }else{
+        var p=Data.Projects.First(x=>x.Id==Record);
+        var c=Data.Clients.First(x=>x.Id==p.Client);
+        name=c.Name;details=c.Phone+" "+c.Email+"\n"+p.Name;subject="Prepared for";date=p.Date;
+        if(Kind=="Quotation"){
+            rows.Add(["Scope / description","Qty","Height (m)","Length (m)"]);
+            foreach(var i in p.Items)rows.Add([i.Section+" / "+i.Name+" · "+(i.Fabrication>0?"Fabrication":"")+(i.Spraying>0?(i.Fabrication>0?" + spraying":"Spraying"):""),i.Qty,i.Height,i.Length]);
+        }else{
+            title="Internal estimate";
+            rows.Add(["Item / reason","Qty","Fabrication","Spraying"]);
+            foreach(var i in p.Items)rows.Add([i.Name+" "+i.Reason,i.Qty,i.Fabrication,i.Spraying]);
+            foreach(var pair in new (string,decimal)[]{("Materials",p.Materials),("Transport",p.Transport),("Installation",p.Installation),("Overhead",p.Overhead),("Estimated total",p.Estimate()),("Margin %",p.Margin)})
+                rows.Add([pair.Item1,"","",pair.Item2]);
+        }
+        label="Quoted total";total=p.Quote();
+    }
+ }
+ async Task Print(){
+    try{message="";await JS.InvokeAsync<bool>("readyImages");await Platform.SharePdfAsync();}
+    catch(Exception e){message=e.Message;}
+ }
+ void Excel(){
+    try{
+        List<object[]> sheet=[[title,reference,date],[name,details],..rows,[label,total]];
+        if(style!="Unbranded")sheet.Insert(0,[Data.Company,Data.Contact,Data.Phone,Data.Email]);
+        message="Saved "+Platform.Excel(JsonSerializer.Serialize(sheet));
+    }catch(Exception e){message=e.Message;}
+ }
+}

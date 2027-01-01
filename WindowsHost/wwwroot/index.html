@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><base href="/"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="app.css"><title>Workspace</title></head>
+<body><div id="app">Opening workspace…</div>
+<script>window.systemDark=()=>matchMedia('(prefers-color-scheme: dark)').matches;
+window.readyImages=()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))).then(()=>true);
+</script>
+<script src="_framework/blazor.webview.js" autostart="false"></script></body></html>

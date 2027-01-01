@@ -1,0 +1,114 @@
+using ClosedXML.Excel;
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
+
+using Workshop;
+using Microsoft.AspNetCore.Components.WebView.Maui;
+namespace DotForge;
+
+public class Desktop(Storage platform) : Application
+{
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        var view = new BlazorWebView { HostPage="wwwroot/index.html" };
+        view.RootComponents.Add(new RootComponent { Selector="#app",ComponentType=typeof(Workshop.ShellView) });
+        platform.View=view;
+        return new Window(new ContentPage { Content=view }) {
+            Title="Workspace", TitleBar=platform.Bar, MinimumWidth=350, MinimumHeight=480
+        };
+    }
+}
+
+public sealed class Storage : IPlatformService
+{
+    public BlazorWebView? View;
+    readonly Label identity=new() {FontSize=12,VerticalOptions=LayoutOptions.Center,Margin=new Thickness(0,0,16,0)};
+    public TitleBar Bar {get;}
+    public void SetCaption(string company,string user,bool dark){
+        MainThread.BeginInvokeOnMainThread(()=>{
+            identity.Text=user;
+            Bar.Title=company;
+            if(View?.Window is Window window)window.Title=company;
+            Bar.BackgroundColor=Color.FromArgb(dark?"#18181c":"#f5f5f7");
+            Bar.ForegroundColor=identity.TextColor=dark?Colors.White:Colors.Black;
+            if(Environment.GetEnvironmentVariable("PSFORGE_SMOKE") is string marker)
+                File.WriteAllText(marker,"ready");
+        });
+    }
+    public Task SharePdfAsync()=>MainThread.InvokeOnMainThreadAsync(()=>{
+        if(View?.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.WebView2 web)
+            web.CoreWebView2.ShowPrintUI();
+        else throw new InvalidOperationException("The print view is still loading.");
+    });
+    public async Task<string?> CapturePhotoAsync(){
+        if(!MediaPicker.Default.IsCaptureSupported)return null;
+        var file=await MediaPicker.Default.CapturePhotoAsync();
+        if(file==null)return null;
+        using var input=await file.OpenReadAsync();
+        if(input.Length>4000000)throw new InvalidOperationException("Choose a photo under 4 MB.");
+        using var bytes=new MemoryStream();
+        await input.CopyToAsync(bytes);
+        return "data:image/jpeg;base64,"+Convert.ToBase64String(bytes.ToArray());
+    }
+    readonly SqliteConnection db = new(new SqliteConnectionStringBuilder {
+        DataSource = Path.Combine(FileSystem.AppDataDirectory, "forge.db")
+    }.ToString());
+
+    public Storage()
+    {
+        Bar=new TitleBar {Title="Workspace",TrailingContent=identity,HeightRequest=42};
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, revision INTEGER, body TEXT)";
+        cmd.ExecuteNonQuery();
+    }
+
+    public string Load()
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT body FROM workspace WHERE id=1";
+        return cmd.ExecuteScalar() as string ?? "{}";
+    }
+
+    public bool Save(string json, int revision)
+    {
+        using var cmd = db.CreateCommand();
+        using var tx=db.BeginTransaction();
+        cmd.Transaction=tx;
+        cmd.CommandText="CREATE TABLE IF NOT EXISTS before_blazor AS SELECT * FROM workspace";
+        cmd.ExecuteNonQuery();
+        cmd.CommandText = """
+            INSERT INTO workspace VALUES(1,$rev+1,$body)
+            ON CONFLICT(id) DO UPDATE SET revision=$rev+1,body=$body WHERE revision=$rev
+            """;
+        cmd.Parameters.AddWithValue("$rev", revision);
+        cmd.Parameters.AddWithValue("$body", json);
+        if(cmd.ExecuteNonQuery()!=1)return false;
+        tx.Commit();
+        return true;
+    }
+
+    public string Excel(string json)
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            $"DotForge-{DateTime.Now:yyyyMMdd-HHmmss-fff}.xlsx");
+        using var book = new XLWorkbook();
+        var sheet = book.AddWorksheet("Report");
+        int row = 0;
+        foreach (var cells in JsonSerializer.Deserialize<JsonElement[][]>(json)!)
+        {
+            row++;
+            int col = 0;
+            foreach (var v in cells)
+            {
+                var cell = sheet.Cell(row, ++col);
+                if (v.ValueKind == JsonValueKind.Number) cell.Value = v.GetDouble();
+                else cell.Value = v.ToString();
+            }
+        }
+        sheet.Row(1).Style.Font.Bold = true;
+        sheet.Columns().AdjustToContents();
+        book.SaveAs(path);
+        return path;
+    }
+}

@@ -1,0 +1,247 @@
+<div class="app @(Dark?"dark":"") @(compact?"compact":"") @(mobile?"expanded":"")" data-theme="@db.Theme" @onkeydown="Key">
+@if(failed){<em>@error</em>}
+else if(me==null){
+<div class="gate"><form @onsubmit="Authenticate" @onsubmit:preventDefault>
+@BrandMark()
+<h1>@(Setup?"Create administrator":"Welcome back")</h1>
+<p>@(Setup?"Set up the first local account.":Brand)</p>
+@if(Setup){
+<label>Username<input @bind="account.Name" required/></label>
+<label>Email<input type="email" @bind="account.Email" required/></label>
+}else{<label>Username or email<input @bind="login" required/></label>}
+<label>Password<input type="password" @bind="pass" required placeholder="@(Setup?"At least 10 characters":"")"/></label>
+@if(error!=""){<em>@error</em>}
+<button type="submit" class="primary">@(Setup?"Create account":"Sign in")</button>
+</form></div>
+}else{
+@if(mobile){<div class="shade mobile" @onclick="()=>mobile=false"></div>}
+<aside>
+<div class="brand">@BrandMark()<b>@Brand</b></div>
+<button class="collapse" title="Toggle navigation" @onclick="()=>compact=!compact"><Icon/><span>Collapse</span></button>
+@foreach(var name in Sections){
+<button title="@name" class="@(CurrentPage==name?"selected":"")" @onclick="()=>Navigate(name)"><Icon Name="@name"/><span>@name</span></button>
+}
+<button class="logout" title="Sign out" @onclick="SignOut"><Icon Name="Sign out"/><span>Sign out</span></button>
+</aside>
+<main @key="(page+id)">
+<header><button class="mobile" @onclick="()=>mobile=true"><Icon/></button>
+@if(page=="Voucher"){<button @onclick='()=>BackVoucher()'>‹ Back</button>}
+else if(page is "Quotation" or "Costing"){<button @onclick='()=>Navigate("Project",id)'>‹ Project</button>}
+else if(page!=CurrentPage){<button @onclick="()=>Navigate(CurrentPage)">‹ @CurrentPage</button>}
+<h2>@(page)</h2><span class="end muted">Local workspace</span><i class="dot"></i></header>
+<div class="body">
+@if(dialog==""&&error!=""){<em>@error</em>}
+@if(notice!=""){<div class="toast" @onclick='()=>notice=""'>@notice <b>×</b></div>}
+@if(page is "Overview" or "Projects"){
+    var open=Active.Count(p=>p.Status!="Completed");
+    @if(page=="Overview"){
+    <div class="intro row"><div><small>@DateTime.Today.ToString("dddd, d MMMM yyyy")</small><h1>Welcome, @me.Name</h1></div>@NewProject()</div>
+    <div class="metrics">
+    @Metric("Open projects",open.ToString(),Active.Count(p=>p.Status=="Draft")+" drafts")
+    @Metric("Outstanding · UGX",Money(Active.Where(p=>p.Status!="Draft").Sum(p=>Math.Max(0,p.Quote()-db.Paid(p.Id)))),"Approved work onwards")
+    @Metric("Staff due · UGX",Money(db.Staff.Sum(s=>Math.Max(0,db.Balance(s)))),db.Staff.Count+" employees")
+    </div>
+    <div class="duo">
+    <section><h3>Project pipeline</h3>
+    @foreach(var stage in new[]{"Draft","Approved","In progress","Completed"}){
+        var count=Active.Count(p=>p.Status==stage);
+        <div class="bar"><span>@stage</span><progress max="@Math.Max(1,Active.Count())" value="@count"></progress><b>@count</b></div>
+    }</section>
+    <section><h3>Next steps</h3>
+    @if(!db.Rates.Any(r=>r.Active)){<button class="task" @onclick='()=>Navigate("Rates")'>Set up labour rates <span>→</span></button>}
+    @if(db.Clients.Count==0){<button class="task" @onclick='()=>Navigate("Clients")'>Register a client <span>→</span></button>}
+    @if(db.Staff.Count==0){<button class="task" @onclick='()=>Navigate("Employees")'>Add employees <span>→</span></button>}
+    @{var pending=Active.Where(p=>p.Items.Any(i=>i.Fabrication>0&&i.FabricationShares.Count==0||i.Spraying>0&&i.SprayingShares.Count==0)).ToList();}
+    @foreach(var p in pending.Take(3)){<button class="task" @onclick='()=>Navigate("Project",p.Id)'>Assign work · @p.Name <span>→</span></button>}
+    @if(pending.Count==0&&db.Clients.Any()&&db.Staff.Any()&&db.Rates.Any(r=>r.Active)){<p>No outstanding assignments.</p><button @onclick='()=>Navigate("Projects")'>Review projects</button>}
+    </section></div>
+    <div class="row"><h3>Recent projects</h3><button class="link end" @onclick='()=>Navigate("Projects")'>View all →</button></div>
+    }else{<div class="row">@SearchBox() @NewProject()</div>}
+    <section class="table"><table><thead><tr><th>Project</th><th>Client</th><th>Status</th><th>Quotation · UGX</th><th>Received</th></tr></thead><tbody>
+    @foreach(var p in db.Projects.AsEnumerable().Reverse().Where(p=>Matches(p.Name+" "+Client(p))).Take(page=="Overview"?5:int.MaxValue)){
+        <tr><td><button class="link" @onclick='()=>Navigate("Project",p.Id)'>@p.Name</button><small>@p.Date</small></td><td data-label="Client">@Client(p)</td><td data-label="Status"><span class="badge">@p.Status</span></td><td data-label="Quote">@Money(p.Quote())</td><td data-label="Received">@Money(db.Paid(p.Id))</td></tr>
+    }</tbody></table>@if(db.Projects.Count==0){<p>Start with a client, then create a project.</p>}</section>
+}
+else if(page=="Project"){@ProjectDetail()}
+else if(page is "Quotation" or "Costing" or "Voucher" or "Statement"){
+    <Report Data="db" Kind="@(page)" Record="@id" @key="(page+id)"/>
+    @if(page=="Statement"){@Ledger(false)}
+}
+else if(page=="Company"){@CompanyForm()}
+else if(page=="Appearance"){
+<section><h3>Workspace colour</h3><div class="row">
+@foreach(var colour in new[]{"Neutral","Purple","Orange"}){
+<button class="swatch @(theme==colour?"chosen":"")" @onclick="()=>theme=colour"><i class="@colour"></i>@colour</button>
+}</div>
+<label>Display mode<select @bind="mode"><option>System</option><option>Light</option><option>Dark</option></select></label>
+<button class="primary" @onclick='()=>Change(()=>{db.Theme=theme;db.Mode=mode;},"Appearance updated")'>Apply appearance</button>
+</section>}
+else if(page=="Rates"){@RateList()}
+else{@Directory()}
+</div></main>
+@if(dialog!=""){@Drawer()}
+}
+</div>
+@code{
+ void Key(KeyboardEventArgs e){if(e.Key=="Escape"){Close();mobile=false;}}
+ void Authenticate(){if(Setup)SaveAccount();else SignIn();}
+ RenderFragment BrandMark()=>@<div class="avatar">@if(db.Logo!=""){<img src="@db.Logo" alt="Logo"/>}else{@Initial(Brand)}</div>;
+ RenderFragment Metric(string label,string number,string hint)=>@<section class="metric"><small>@label</small><strong>@number</strong><small>@hint</small></section>;
+ RenderFragment SearchBox()=>@<input class="search" aria-label="Search" placeholder="Search records" @bind="search" @bind:event="oninput"/>;
+ RenderFragment NewProject()=>@<div class="end">@if(Write){<button class="primary" @onclick='()=>{draft=new();Open("New project");}'>+ New project</button>}</div>;
+ void BackVoucher(){var t=db.Payments.First(x=>x.Id==id);Navigate(t.Kind is "Receipt" or "Expense"?"Project":"Statement",t.Owner);}
+}
+@code{
+ RenderFragment ProjectDetail()=>@<div>
+ <div class="row"><div><small>@Client(Job) · @Job.Date</small><h1>@Job.Name</h1></div><span class="badge">@Job.Status</span>
+ <button class="end" @onclick='()=>Navigate("Costing",id)'>Costing</button><button class="primary" @onclick='()=>Navigate("Quotation",id)'>Client quotation</button></div>
+ <div class="metrics">
+ @Metric("Estimated cost",Money(Job.Estimate()),"Includes estimated labour")
+ @Metric("Expenses recorded",Money(db.Spent(id)),"Project expense entries only")
+ @Metric("Quoted · UGX",Money(Job.Quote()),Money(Job.Quote()-db.Paid(id))+" balance")
+ </div>
+ <div class="row"><h3>Scope of work</h3>
+ @if(Write&&Job.Status=="Draft"){
+ <button class="end" @onclick='()=>{draft=Workspace.Copy(Job);Open("Estimate costs");}'>Estimate costs</button>
+ <button class="primary" @onclick="()=>EditItem()">+ Add item</button>
+ }</div>
+ @if(Job.Items.Count==0){<section><p>Add the first item to calculate labour.</p></section>}
+ @foreach(var item in Job.Items){
+ <section><div class="row"><div><small>@item.Type / @item.Section</small><h3>@item.Name</h3></div>
+ <b class="end">@Money(item.Fabrication+item.Spraying) UGX</b>
+ @if(Write&&Next!=""){
+ <button @onclick="()=>EditItem(item)">@(Job.Status=="Draft"?"Edit":"Assignments")</button>
+ @if(Job.Status=="Draft"){<button @onclick='()=>{line=item;Open("Remove item");}'>Remove</button>}
+ }</div>
+ <small>@item.Qty × @item.Height m × @item.Length m · Class @item.Code · @item.Unit</small>
+ @foreach(var fab in new[]{true,false}){
+ if(item.Total(fab)<=0)continue;
+ <div class="row ruled"><b>@(fab?"Fabrication":"Spraying")</b>
+ @if(item.Shares(fab).Count==0){<small>Unassigned</small>}
+ @foreach(var share in item.Shares(fab)){<span>@db.Staff.FirstOrDefault(x=>x.Id==share.Id)?.Name · @Money(share.Amount)</span>}
+ @if(item.Done(fab)!=null){<span class="badge end">Completed</span>}
+ else if(Write&&Job.Status=="In progress"){<button class="end" @onclick='()=>{line=item;Open(fab?"Complete fabrication":"Complete spraying");}'>Complete</button>}
+ </div>
+ }
+ </section>
+ }
+ @if(Write&&Next!=""){<div class="row">
+ @if(Job.Status is "Draft" or "Approved"){<button @onclick='()=>Open("Cancel project")'>Cancel project</button>}
+ <button class="primary end" @onclick="Advance">Move to @Next →</button></div>}
+ @Ledger(true)
+ </div>;
+ RenderFragment Ledger(bool project)=>@<div class="ledger">
+ <div class="row"><h3>Transactions</h3>
+ @if(Write){
+ @if(project){<button class="end" @onclick='()=>PaymentForm("Expense")'>+ Expense</button><button @onclick='()=>PaymentForm("Receipt")'>+ Receipt</button>}
+ else{<button class="end" @onclick='()=>PaymentForm("Payment")'>+ Staff transaction</button>}
+ }</div>
+ @foreach(var t in db.Payments.Where(x=>x.Owner==id).Reverse()){
+ <div class="row ruled"><small>@Day(t.Date)</small><b>@t.Kind</b><span>@t.Note</span><strong class="end">@Money(t.Amount)</strong><button @onclick='()=>Navigate("Voucher",t.Id)'>Voucher</button></div>
+ }
+ </div>;
+ RenderFragment CompanyForm()=>@<div class="duo">
+ <section><h3>Company profile</h3>
+ <p>Short name appears in navigation. Branded documents use your full business name, logo and contact details.</p>
+ <Photo @bind-Value="brand.Logo"/>
+ <label>Full business name<input @bind="brand.Company" @bind:event="oninput"/></label>
+ <label>Sidebar short name<input @bind="brand.ShortName"/></label>
+ <label>Address<input @bind="brand.Contact" @bind:event="oninput"/></label>
+ <label>Phone<input @bind="brand.Phone" @bind:event="oninput"/></label>
+ <label>Email<input type="email" @bind="brand.Email" @bind:event="oninput"/></label>
+ <label>Quotation terms<textarea @bind="brand.Terms" @bind:event="oninput"></textarea></label>
+ <label>Default print template<select @bind="brand.Template"><option>Letterhead</option><option>Minimal</option><option>Unbranded</option></select></label>
+ <button class="primary" @onclick="SaveCompany">Save company</button></section>
+ <section><h3>Quotation preview</h3><div class="paper @brand.Template">
+ @if(brand.Template!="Unbranded"){@if(brand.Logo!=""){<img class="portrait" src="@brand.Logo" alt="Logo"/>}
+ <h2>@brand.Company</h2><p>@brand.Contact</p><p>@brand.Phone @brand.Email</p>}
+ <h2>Quotation</h2><hr/><p>Client and project details</p><hr/><p>Work items and total</p><hr/><p>@brand.Terms</p></div></section>
+ </div>;
+ RenderFragment RateList()=>@<div>
+ <div class="row">@SearchBox()<button @onclick="()=>history=!history">@(history?"Active rates":"Disabled rates")</button>
+ @if(Admin){<button class="primary end" @onclick="()=>EditRate()">+ New rate</button>}</div>
+ <h3>@(history?"Disabled versions":"Active rates")</h3>
+ <section class="table"><table><thead><tr><th>Family / code</th><th>Height × length</th><th>Fabrication</th><th>Spraying</th><th>Version</th></tr></thead><tbody>
+ @foreach(var r in db.Rates.Where(r=>r.Active!=history&&Matches(r.Family+" "+r.Code))){
+ <tr><td><b>@r.Family · @r.Code</b><small>@r.Unit</small></td><td data-label="Band">@BandText(r)</td><td data-label="Fabrication">@Money(r.Fabrication)</td><td data-label="Spraying">@Money(r.Spraying)</td>
+ <td>@if(r.Used){<small>Locked</small>}
+ @if(Admin){<button @onclick="()=>EditRate(r)">@(r.Used||history?"Revise":"Edit")</button>
+ @if(!history){<button @onclick='()=>{rate=r;Open("Disable rate");}'>Disable</button>}}</td></tr>
+ }
+ </tbody></table></section></div>;
+ IEnumerable<Person> People()=>page=="Users"?db.Users:page=="Employees"?db.Staff:db.Clients;
+ RenderFragment Directory()=>@<div>
+ <div class="row">@SearchBox()
+ @if(Write){<button class="primary end" @onclick='()=>{if(page=="Users"){account=new();Open("User");}else EditPerson();}'>+ Add @(page[..^1])</button>}</div>
+ @if(page=="Users"){<p>Administrators manage access, rates and branding. Operators manage work and payments. Viewers have read access. Email addresses are stored locally.</p>}
+ @foreach(var p in People().Where(x=>Matches(x.Name+" "+x.Email+" "+x.Number+" "+x.Phone))){
+ <section class="row">
+ <div class="avatar">@if(p.Photo!=""){<img src="@p.Photo" alt=""/>}else{@Initial(p.Name)}</div>
+ <div><b>@p.Name</b><small>@p.Number @p.Phone @p.Email</small></div>
+ @if(p is Account u){
+ <span class="badge">@u.Role</span><small>@(u.Active?"Active":"Disabled")</small>
+ <button class="end" @onclick='()=>{account=Workspace.Copy(u);Open("User");}'>Manage</button>
+ }else{
+ @if(page=="Employees"){<b class="end">@Money(db.Balance(p)) UGX</b><button @onclick='()=>Navigate("Statement",p.Id)'>Statement</button>}
+ else{<small class="end">@db.Projects.Count(j=>j.Client==p.Id) projects</small>}
+ @if(Write){<button @onclick="()=>EditPerson(p)">Edit</button>}}
+ </section>}
+ @if(!People().Any()){<section><p>No records yet.</p></section>}
+ </div>;
+ RenderFragment Drawer()=>@<div class="shade">
+ <div role="dialog" aria-modal="true" aria-label="@dialog" class="drawer">
+ <div class="row"><h2>@dialog</h2><button class="end" @onclick="Close" aria-label="Close">×</button></div>
+ <div class="scroll">
+ @switch(dialog){
+ case "Employee":case "Client":
+ @if(dialog=="Employee"){
+ <Photo @bind-Value="person.Photo" Camera="true"/>
+ <label>Employee number<input @bind="person.Number"/></label>}
+ <label>Full name<input @bind="person.Name"/></label>
+ <label>Phone<input @bind="person.Phone"/></label>
+ <label>Email<input type="email" @bind="person.Email"/></label>
+ <label>Notes<textarea @bind="person.Notes"></textarea></label>
+ break;
+ case "User":
+ <label>Username<input @bind="account.Name"/></label>
+ <label>Email<input type="email" @bind="account.Email"/></label>
+ <label>Role<select @bind="account.Role"><option>Administrator</option><option>Operator</option><option>Viewer</option></select></label>
+ <label>Active<input type="checkbox" class="switch" @bind="account.Active"/></label>
+ <label>@(account.Digest==""?"Password":"Reset password · leave blank to keep current")<input type="password" autocomplete="new-password" @bind="pass"/></label>
+ break;
+ case "New project":
+ <label>Project name<input @bind="draft.Name"/></label>
+ <label>Client<select @bind="draft.Client"><option value="">Select client</option>@foreach(var c in db.Clients){<option value="@c.Id">@c.Name</option>}</select></label>
+ @if(!db.Clients.Any()){<button @onclick='()=>{Navigate("Clients");EditPerson();}'>Register client</button>}
+ <label>Project date<input type="date" value="@draft.Date" @onchange='e=>draft.Date=e.Value?.ToString()??""'/></label>
+ break;
+ case "Estimate costs":
+ <p>Quotation estimates only. Record actual spending separately under Transactions.</p>
+ <label>Estimated materials<input type="number" @bind="draft.Materials"/></label>
+ <label>Estimated transport<input type="number" @bind="draft.Transport"/></label>
+ <label>Estimated installation<input type="number" @bind="draft.Installation"/></label>
+ <label>Estimated overhead<input type="number" @bind="draft.Overhead"/></label>
+ <label>Gross margin %<input type="number" step="any" @bind="draft.Margin"/></label>
+ break;
+ case "Add item":case "Edit item":case "Assign employees":
+ <ItemEditor @ref="editor" Line="line" Rates="db.Rates" Staff="db.Staff" Existing="existing" AssignOnly="@(dialog=="Assign employees")"/>
+ break;
+ case "New rate":case "Edit rate":case "New rate version":
+ <RateEditor Value="rate" Revision="revision"/>
+ break;
+ case "Disable rate":<p>Remove @rate.Code from new items? Existing prices stay unchanged.</p>break;
+ case "Remove item":<p>Remove @line.Name from this draft?</p>break;
+ case "Cancel project":<p>Cancel @Job.Name? This ends further work.</p>break;
+ case "Complete fabrication":case "Complete spraying":<p>Post earnings for @line.Name? This locks the selected service and its employee shares.</p>break;
+ default:
+ @if(dialog=="Record payment"){
+ <label>Transaction<select @bind="entry.Kind"><option>Payment</option><option>Advance</option><option>Deduction</option></select></label>}
+ <label>Amount · UGX<input type="number" @bind="entry.Amount"/></label>
+ <label>Reference or reason<input @bind="entry.Note"/></label>
+ break;
+ }
+ </div>
+ @if(error!=""){<em>@error</em>}
+ <div class="row"><button class="end" @onclick="Close">Back</button><button class="primary" @onclick="SaveDialog">@(dialog.StartsWith("Complete")?"Post earnings":"Confirm")</button></div>
+ </div></div>;
+}

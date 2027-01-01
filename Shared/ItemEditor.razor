@@ -1,0 +1,110 @@
+@if(!AssignOnly){
+<label>Item type<select @bind="Line.Type"><option>Metal works</option><option disabled>Construction · coming later</option></select></label>
+@if(Line.Type=="Metal works"){
+<div class="grid">
+<label>Section<input @bind="Line.Section"/></label>
+<label>Item description<input placeholder="Main door" @bind="Line.Name"/></label>
+<label>Product family<select @bind="Family"><option value="">Select family</option>
+@foreach(var family in Bands.Select(r=>r.Family).Distinct()){<option>@family</option>}
+</select></label>
+<label>Quantity<input type="number" min="1" @bind="Line.Qty" @bind:event="oninput" @bind:after="Refresh"/></label>
+<label>Height · m<input type="number" min="0" step="any" @bind="Line.Height" @bind:event="oninput" @bind:after="Refresh"/></label>
+<label>Length · m<input type="number" min="0" step="any" @bind="Line.Length" @bind:event="oninput" @bind:after="Refresh"/></label>
+@if(Current!=null){<small class="span">Class @Current.Code · @BandText(Current) · @Current.Unit</small>}
+else if(Line.Family!=""){<em class="span">Outside the available sizes. @string.Join(" or ",FamilyRates.Select(BandText))</em>}
+</div>
+<details><summary>Pricing options</summary>
+<div class="grid">
+<label class="span">Bill by<select @bind="Line.Unit" @bind:after="ChangeUnit"><option>Piece</option><option>Metre</option><option>Square metre</option></select></label>
+<label>Fabrication override<input type="number" placeholder="@Current?.Fabrication.ToString()" @bind="fr" @bind:event="oninput" @bind:after="Refresh"/></label>
+<label>Spraying override<input type="number" placeholder="@Current?.Spraying.ToString()" @bind="sr" @bind:event="oninput" @bind:after="Refresh"/></label>
+<label class="span">Reason for override<input @bind="Line.Reason" @bind:event="oninput" @bind:after="Refresh"/></label>
+</div></details>
+}}
+@foreach(var fab in new[]{true,false}){
+    var enabled=fab?includeF:includeS;
+    if(AssignOnly&&!enabled)continue;
+    var group=Line.Shares(fab);
+    var locked=Line.Done(fab)!=null;
+    <section class="service">
+    <div class="row"><b>@(fab?"Fabrication":"Spraying")</b>
+    @if(enabled&&problem==""){<span>@Money(Line.Total(fab)) UGX</span>}
+    @if(!AssignOnly){<input class="switch end" aria-label="Include service" type="checkbox" checked="@enabled" @onchange="()=>Toggle(fab)"/>}
+    </div>
+    @if(enabled){
+        @foreach(var part in group){
+            <div class="allocation" @key="part">
+            <select aria-label="Employee" disabled="@locked" @bind="part.Id">
+            @foreach(var person in Staff.Where(a=>a.Id==part.Id||group.All(v=>v.Id!=a.Id))){
+                <option value="@person.Id">@person.Number · @person.Name</option>
+            }</select>
+            <input aria-label="Share in UGX" disabled="@(locked||group.Count==1)" type="number" @bind="part.Amount" @bind:event="oninput"/>
+            @if(!locked){<button aria-label="Remove worker" @onclick="()=>Remove(fab,part)">×</button>}
+            </div>
+        }
+        @if(!locked&&group.Count<Staff.Count){<button class="link" @onclick="()=>Add(fab)">+ Assign employee</button>}
+        @if(Staff.Count==0){<small>Register employees to assign work later.</small>}
+        @if(group.Count>1&&group.Sum(a=>a.Amount)!=Line.Total(fab)){<em>Allocate exactly @Money(Line.Total(fab)) UGX.</em>}
+    }
+    </section>
+}
+@if(problem!=""){<em>@problem</em>}else{<h3>Labour · @Money(Line.Fabrication+Line.Spraying) UGX</h3>}
+@code{
+ [Parameter]public Item Line{get;set;}=new();
+ [Parameter]public List<Rate> Rates{get;set;}=[];
+ [Parameter]public List<Person> Staff{get;set;}=[];
+ [Parameter]public bool AssignOnly{get;set;}
+ [Parameter]public bool Existing{get;set;}
+ Rate? original;
+ bool includeF=true,includeS=true,customUnit;
+ decimal? fr,sr;
+ string problem="";
+ IEnumerable<Rate> Bands=>original==null?Rates.Where(a=>a.Active):new[]{original}.Concat(Rates.Where(a=>a.Active&&a.Id!=original.Id));
+ IEnumerable<Rate> FamilyRates=>Bands.Where(r=>r.Family==Line.Family);
+ Rate? Current=>FamilyRates.FirstOrDefault(a=>a.Fits(Line.Height,Line.Length));
+ string Family{
+    get=>Line.Family;
+    set{
+        Line.Family=value;
+        var r=FamilyRates.OrderBy(a=>a.LowH).ThenBy(a=>a.LowL).FirstOrDefault();
+        if(r!=null){Line.Height=r.LowH;Line.Length=r.LowL;}
+        fr=sr=null;Line.Reason="";customUnit=false;Refresh();
+    }
+ }
+ protected override void OnInitialized(){
+    if(Existing){
+        original=Line.Band;includeF=Line.Fabrication>0;includeS=Line.Spraying>0;
+        if(includeF&&Line.FabricationRate!=original.Fabrication)fr=Line.FabricationRate;
+        if(includeS&&Line.SprayingRate!=original.Spraying)sr=Line.SprayingRate;
+        customUnit=Line.Unit!=original.Unit;
+    }else problem="Choose a product family.";
+ }
+ void Toggle(bool fab){if(fab)includeF=!includeF;else includeS=!includeS;Refresh();}
+ void ChangeUnit(){customUnit=true;Refresh();}
+ void Refresh(){
+    try{
+        var r=Current??throw new Exception("Choose a matching rate.");
+        if(!customUnit)Line.Unit=r.Unit;
+        var before=(Line.Fabrication,Line.Spraying);
+        Line.Price(r,includeF,includeS,fr,sr);
+        if(before.Item1!=Line.Fabrication)Line.Divide(true);
+        if(before.Item2!=Line.Spraying)Line.Divide(false);
+        problem="";
+    }catch(Exception e){problem=e.Message;}
+ }
+ void Add(bool fab){
+    var group=Line.Shares(fab);
+    group.Add(new Share{Id=Staff.First(s=>group.All(a=>a.Id!=s.Id)).Id});
+    Line.Divide(fab);
+ }
+ void Remove(bool fab,Share s){Line.Shares(fab).Remove(s);Line.Divide(fab);}
+ public void Validate(){
+    if(!AssignOnly)Refresh();
+    Require(problem=="",problem);
+    Require(Line.Name.Trim()!=""&&Line.Section.Trim()!="","Enter a section and description.");
+    foreach(var fab in new[]{true,false}){
+        if(Line.Total(fab)==0)Line.Shares(fab).Clear();
+        else if(Line.Shares(fab).Count>0)Line.Validate(fab);
+    }
+ }
+}

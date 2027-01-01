@@ -1,0 +1,21 @@
+<div class="grid">
+<label>Product family<input @bind="Value.Family" placeholder="Windows"/></label>
+<label>Class code<input @bind="Value.Code" placeholder="A" disabled="@Revision"/></label>
+<label class="span">Bill by<select @bind="Value.Unit"><option>Piece</option><option>Metre</option><option>Square metre</option></select></label>
+<h4 class="span">Minimum size · metres</h4>
+<label>Height<input type="number" min="0" step="any" @bind="MinH" @bind:event="oninput"/></label>
+<label>Length<input type="number" min="0" step="any" @bind="MinL" @bind:event="oninput"/></label>
+<h4 class="span">Maximum size · metres</h4>
+<label>Height<input type="number" step="any" @bind="Value.HighH" @bind:event="oninput"/></label>
+<label>Length<input type="number" step="any" @bind="Value.HighL" @bind:event="oninput"/></label>
+<label>Fabrication · UGX<input type="number" @bind="Value.Fabrication" @bind:event="oninput"/></label>
+<label>Spraying · UGX<input type="number" @bind="Value.Spraying" @bind:event="oninput"/></label>
+@if(Value.Problem()!=""){<em class="span">@Value.Problem()</em>}
+@if(Revision){<p class="span">Saving activates this version and retires the previous one. Existing items keep their prices.</p>}
+</div>
+@code{
+ [Parameter]public Rate Value{get;set;}=new();
+ [Parameter]public bool Revision{get;set;}
+ decimal MinH {get=>Value.LowH;set{if(Value.HighH==Value.LowH)Value.HighH=value;Value.LowH=value;}}
+ decimal MinL {get=>Value.LowL;set{if(Value.HighL==Value.LowL)Value.HighL=value;Value.LowL=value;}}
+}

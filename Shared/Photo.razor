@@ -1,0 +1,32 @@
+@inject IPlatformService Platform
+<div class="row span">
+@if(Value!=""){<img class="portrait" alt="Selected image" src="@Value"/>}
+<label class="button file">Choose image<InputFile accept="image/png,image/jpeg" OnChange="Pick"/></label>
+@if(Camera){<button @onclick="Capture">Camera</button>}
+@if(Value!=""){<button @onclick="Clear">Remove</button>}
+<small>PNG or JPEG · up to 4 MB</small>
+@if(error!=""){<em>@error</em>}
+</div>
+@code {
+ [Parameter]public bool Camera{get;set;}
+ [Parameter]public string Value{get;set;}="";
+ [Parameter]public EventCallback<string> ValueChanged{get;set;}
+ string error="";
+ Task Clear()=>ValueChanged.InvokeAsync("");
+ async Task Capture(){
+    try{error="";var photo=await Platform.CapturePhotoAsync();if(photo!=null)await ValueChanged.InvokeAsync(photo);else error="No photo captured. Choose a file instead.";}
+    catch(Exception ex){error=ex.Message;}
+ }
+ async Task Pick(InputFileChangeEventArgs e){
+    try{
+        error="";
+        var file=e.File;
+        if(file.Size>4000000||file.ContentType is not ("image/jpeg" or "image/png"))throw new Exception("Choose a PNG or JPEG under 4 MB.");
+        var image=await file.RequestImageFileAsync(file.ContentType,720,720);
+        using var stream=image.OpenReadStream(5000000);
+        using var bytes=new MemoryStream();
+        await stream.CopyToAsync(bytes);
+        await ValueChanged.InvokeAsync("data:"+image.ContentType+";base64,"+Convert.ToBase64String(bytes.ToArray()));
+    }catch(Exception ex){error=ex.Message;}
+ }
+}
