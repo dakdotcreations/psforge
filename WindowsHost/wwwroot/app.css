@@ -100,3 +100,8 @@ aside,header,.tools,.toast,.ledger,.shade,em{display:none!important}
 tr,.mast,.title,.total,.signatures{break-inside:avoid}thead{display:table-header-group}
 .paper{font-size:10pt;print-color-adjust:exact}
 }
+@media screen and (max-width:470px){
+ .body{padding:14px}.intro h1{font-size:22px}.tools select{width:100%}
+ .metric strong{font-size:20px}.row>input.search{width:100%}
+ .drawer>.row{padding:12px 14px}.service{padding:12px}.allocation input,.allocation select{padding:8px 6px}
+}

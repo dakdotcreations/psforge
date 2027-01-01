@@ -19,7 +19,8 @@
   <ProjectReference Include="../Shared/Workshop.csproj" />
   <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
   <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
-  <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.4" />
+  <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
+  <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.2" />
   <PackageReference Include="ClosedXML" Version="0.104.2" />
  </ItemGroup>
 </Project>
