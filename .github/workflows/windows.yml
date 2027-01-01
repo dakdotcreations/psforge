@@ -43,7 +43,10 @@ jobs:
         run: |
           $env:PSFORGE_SMOKE = '1'
           $marker = Join-Path ([IO.Path]::GetTempPath()) 'psforge-ready.txt'
-          $p = Start-Process dist/DotForge.exe -PassThru
+          $test = Join-Path $env:RUNNER_TEMP 'smoke'
+          Copy-Item dist $test -Recurse
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'webview-profile'
+          $p = Start-Process (Join-Path $test 'DotForge.exe') -WorkingDirectory $test -PassThru
           try {
             for ($i=0; $i -lt 60; $i++) {
               if ($p.HasExited) { throw 'App exited early' }
@@ -52,7 +55,7 @@ jobs:
             }
             if (!(Test-Path $marker)) { throw 'Blazor did not render' }
           } finally {
-            if (!$p.HasExited) { $p.Kill() }
+            if (!$p.HasExited) { $p.Kill($true); $p.WaitForExit() }
           }
       - uses: actions/upload-artifact@v4
         with:
