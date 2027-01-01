@@ -5,3 +5,8 @@ dist/
 *.db*
 *.xlsx
 *.user
+*.jks
+*.keystore
+*.apk
+*.aab
+node_modules/

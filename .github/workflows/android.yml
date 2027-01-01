@@ -1,0 +1,71 @@
+name: Android ARM64
+on:
+  push:
+    paths:
+      - 'NativeHost/**'
+      - 'Shared/**'
+      - '.github/workflows/android.yml'
+      - 'global.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: dotnet workload install maui-android
+      - run: dotnet run --project Checks -c Release
+      - name: Produce signed ARM64 Release
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.PSFORGE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.PSFORGE_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.PSFORGE_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.PSFORGE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/signing.jks"
+          trap 'rm -f "$key"' EXIT
+          if [[ -z "$KEYSTORE" ]]; then
+            echo "::warning::Temporary test signing key. Configure signing secrets for in-place updates."
+            export STORE_PASS=$(openssl rand -hex 24)
+            export KEY_PASS="$STORE_PASS"
+            ALIAS=workshop
+            keytool -genkeypair -keystore "$key" -alias "$ALIAS" -storepass:env STORE_PASS -keypass:env KEY_PASS -dname "CN=PSForge Test" -keyalg RSA -keysize 3072 -validity 7300
+          else
+            printf '%s' "$KEYSTORE" | base64 -d > "$key"
+            : "${STORE_PASS:?}" "${KEY_PASS:?}" "${ALIAS:?}"
+          fi
+          dotnet publish NativeHost/DotForge.csproj -c Release -p:BuildAndroid=true -f net10.0-android -r android-arm64 \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$key" -p:AndroidSigningKeyAlias="$ALIAS" \
+            -p:AndroidSigningStorePass=env:STORE_PASS -p:AndroidSigningKeyPass=env:KEY_PASS \
+            -p:ApplicationVersion="$GITHUB_RUN_NUMBER" -p:DebugType=None -p:DebugSymbols=false -o dist
+          cp dist/*-Signed.apk PSForge-arm64.apk
+      - name: Verify architecture, minimum Android version and signature
+        run: |
+          set -euo pipefail
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$sdk" verify --verbose --print-certs PSForge-arm64.apk
+          "$(dirname "$sdk")/aapt" dump badging PSForge-arm64.apk > badging.txt
+          grep -E '^(package|sdkVersion|targetSdkVersion|native-code)' badging.txt
+          grep -q "^sdkVersion:'29'" badging.txt
+          ! grep -q '^application-debuggable' badging.txt || exit 1
+          test "$(unzip -Z1 PSForge-arm64.apk | awk -F/ '/^lib\// {print $2}' | sort -u)" = arm64-v8a
+          sha256sum PSForge-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSForge-arm64-Release
+          path: PSForge-arm64.apk
+          compression-level: 0
+          if-no-files-found: error

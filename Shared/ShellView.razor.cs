@@ -40,7 +40,7 @@ public partial class ShellView
     }
     void Caption()=>Platform.SetCaption(Brand,me==null?"":me.Name+"   ·   "+me.Role,Dark);
     void Navigate(string target,string key=""){
-        page=target;id=key;mobile=false;search=error=notice=dialog="";template=db.Template;
+        filter="";page=target;id=key;mobile=false;search=error=notice=dialog="";template=db.Template;
         if(target=="Company"){brand=new(){Company=db.Company,ShortName=db.ShortName,Phone=db.Phone,Contact=db.Contact,Email=db.Email,Logo=db.Logo,Terms=db.Terms,Template=db.Template};}
         theme=db.Theme; mode=db.Mode;
     }

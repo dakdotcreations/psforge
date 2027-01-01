@@ -5,4 +5,5 @@
 <script>window.systemDark=()=>matchMedia('(prefers-color-scheme: dark)').matches;
 window.readyImages=()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))).then(()=>true);
 </script>
+<script src="controls.js"></script>
 <script src="_framework/blazor.webview.js" autostart="false"></script></body></html>

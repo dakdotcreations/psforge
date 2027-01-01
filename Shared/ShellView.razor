@@ -15,20 +15,32 @@ else if(me==null){
 </form></div>
 }else{
 @if(mobile){<div class="shade mobile" @onclick="()=>mobile=false"></div>}
-<aside>
-<div class="brand">@BrandMark()<b>@Brand</b></div>
-<button class="collapse" title="Toggle navigation" @onclick="()=>compact=!compact"><Icon/><span>Collapse</span></button>
-@foreach(var name in Sections){
-<button title="@name" class="@(CurrentPage==name?"selected":"")" @onclick="()=>Navigate(name)"><Icon Name="@name"/><span>@name</span></button>
-}
-<button class="logout" title="Sign out" @onclick="SignOut"><Icon Name="Sign out"/><span>Sign out</span></button>
+<aside aria-label="Workspace navigation">
+<div class="brand">@BrandMark()<b>@Brand</b>
+<button class="collapse" title="Collapse navigation" aria-label="Toggle navigation" @onclick="()=>compact=!compact"><Icon/></button></div>
+<div class="navsearch"><Icon Name="Search"/><input type="search" aria-label="Find a page" placeholder="Search" @bind="filter" @bind:event="oninput"/><kbd>/</kbd></div>
+@foreach(var group in Sections.Where(x=>x.Contains(filter,StringComparison.OrdinalIgnoreCase)).GroupBy(Group)){
+<small class="group">@group.Key</small>
+@foreach(var name in group){
+<button title="@name" aria-label="@name" class="navitem @(CurrentPage==name?"selected":"")" @onclick="()=>Navigate(name)"><Icon Name="@name"/><span>@name</span>
+@if(name=="Projects"&&Active.Any()){<small class="count">@Active.Count()</small>}
+</button>
+}}
+@if(!Sections.Any(x=>x.Contains(filter,StringComparison.OrdinalIgnoreCase))){<small>No matching pages</small>}
+<div class="account"><div class="avatar">@Initial(me.Name)</div><div><b>@me.Name</b><small>@me.Role</small></div>
+<button class="logout" aria-label="Sign out" title="Sign out" @onclick="SignOut"><Icon Name="Sign out"/></button></div>
 </aside>
 <main @key="(page+id)">
-<header><button class="mobile" @onclick="()=>mobile=true"><Icon/></button>
-@if(page=="Voucher"){<button @onclick='()=>BackVoucher()'>‹ Back</button>}
-else if(page is "Quotation" or "Costing"){<button @onclick='()=>Navigate("Project",id)'>‹ Project</button>}
-else if(page!=CurrentPage){<button @onclick="()=>Navigate(CurrentPage)">‹ @CurrentPage</button>}
-<h2>@(page)</h2><span class="end muted">Local workspace</span><i class="dot"></i></header>
+<header>
+<button class="mobile" aria-label="Open navigation" @onclick="()=>mobile=true"><Icon Name="Menu"/></button>
+@if(page=="Voucher"){<button class="back" @onclick='()=>BackVoucher()'>‹ Back</button>}
+else if(page is "Quotation" or "Costing"){<button class="back" @onclick='()=>Navigate("Project",id)'>‹ Project</button>}
+else if(page!=CurrentPage){<button class="back" @onclick="()=>Navigate(CurrentPage)">‹ @CurrentPage</button>}
+else{<span class="crumb"><Icon Name="@CurrentPage"/> @Group(page)</span>}
+<span class="divider">/</span><h2>@(page)</h2>
+<span class="end local"><i class="dot"></i> Offline</span>
+<button class="profile" title="Appearance" aria-label="Open appearance" @onclick='()=>Navigate("Appearance")'><Icon Name="Appearance"/></button>
+</header>
 <div class="body">
 @if(dialog==""&&error!=""){<em>@error</em>}
 @if(notice!=""){<div class="toast" @onclick='()=>notice=""'>@notice <b>×</b></div>}
@@ -83,7 +95,9 @@ else{@Directory()}
 }
 </div>
 @code{
- void Key(KeyboardEventArgs e){if(e.Key=="Escape"){Close();mobile=false;}}
+ string filter="";
+ static string Group(string name)=>name switch{"Employees" or "Rates"=>"Resources","Users" or "Company" or "Appearance"=>"Settings",_=>"Workspace"};
+ void Key(KeyboardEventArgs e){if(e.Key=="Escape"){Close();mobile=false;filter="";}}
  void Authenticate(){if(Setup)SaveAccount();else SignIn();}
  RenderFragment BrandMark()=>@<div class="avatar">@if(db.Logo!=""){<img src="@db.Logo" alt="Logo"/>}else{@Initial(Brand)}</div>;
  RenderFragment Metric(string label,string number,string hint)=>@<section class="metric"><small>@label</small><strong>@number</strong><small>@hint</small></section>;
@@ -189,7 +203,7 @@ else{@Directory()}
  @if(!People().Any()){<section><p>No records yet.</p></section>}
  </div>;
  RenderFragment Drawer()=>@<div class="shade">
- <div role="dialog" aria-modal="true" aria-label="@dialog" class="drawer">
+ <div role="dialog" aria-modal="true" aria-label="@dialog" class="drawer @(dialog is "Remove item" or "Disable rate" or "Cancel project" or "Complete fabrication" or "Complete spraying"?"confirm":"")">
  <div class="row"><h2>@dialog</h2><button class="end" @onclick="Close" aria-label="Close">×</button></div>
  <div class="scroll">
  @switch(dialog){

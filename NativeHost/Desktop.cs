@@ -1,4 +1,6 @@
+#if WINDOWS
 using ClosedXML.Excel;
+#endif
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
@@ -13,23 +15,35 @@ public class Desktop(Storage platform) : Application
         var view = new BlazorWebView { HostPage="wwwroot/index.html" };
         view.RootComponents.Add(new RootComponent { Selector="#app",ComponentType=typeof(Workshop.ShellView) });
         platform.View=view;
+#if ANDROID
+        return new Window(new PhonePage { Content=view, SafeAreaEdges=Microsoft.Maui.SafeAreaEdges.All });
+#else
         return new Window(new ContentPage { Content=view }) {
             Title="Workspace", TitleBar=platform.Bar, MinimumWidth=350, MinimumHeight=480
         };
+#endif
     }
 }
 
-public sealed class Storage : IPlatformService
+public sealed partial class Storage : IPlatformService
 {
     public BlazorWebView? View;
-    readonly Label identity=new() {FontSize=12,VerticalOptions=LayoutOptions.Center,Margin=new Thickness(0,0,16,0)};
+#if WINDOWS
+    readonly Label companyName=new() {FontSize=13,FontAttributes=FontAttributes.Bold,VerticalOptions=LayoutOptions.Center,LineBreakMode=LineBreakMode.TailTruncation,MaxLines=1,MaximumWidthRequest=190};
+    readonly Label monogram=new() {TextColor=Colors.White,FontAttributes=FontAttributes.Bold,FontSize=13,HorizontalTextAlignment=TextAlignment.Center,VerticalTextAlignment=TextAlignment.Center};
+    readonly Border accountPill=new(){StrokeThickness=0,StrokeShape=new Microsoft.Maui.Controls.Shapes.RoundRectangle {CornerRadius=14},Padding=new Thickness(13,4)};
+    readonly Label identity=new() {FontSize=12,VerticalOptions=LayoutOptions.Center,MaximumWidthRequest=175,LineBreakMode=LineBreakMode.TailTruncation,MaxLines=1};
     public TitleBar Bar {get;}
     public void SetCaption(string company,string user,bool dark){
         MainThread.BeginInvokeOnMainThread(()=>{
             identity.Text=user;
-            Bar.Title=company;
+            companyName.Text=company;
+            monogram.Text=Workshop.Format.Initial(company);
+            accountPill.IsVisible=user.Length>0;
+            accountPill.BackgroundColor=Color.FromArgb(dark?"#2b2b2e":"#ffffff");
+            companyName.TextColor=dark?Colors.White:Colors.Black;
             if(View?.Window is Window window)window.Title=company;
-            Bar.BackgroundColor=Color.FromArgb(dark?"#18181c":"#f5f5f7");
+            Bar.BackgroundColor=Color.FromArgb(dark?"#171719":"#eff1f4");
             Bar.ForegroundColor=identity.TextColor=dark?Colors.White:Colors.Black;
             if(Environment.GetEnvironmentVariable("PSFORGE_SMOKE")=="1")
                 File.WriteAllText(Path.Combine(Path.GetTempPath(),"psforge-ready.txt"),"ready");
@@ -40,6 +54,7 @@ public sealed class Storage : IPlatformService
             web.CoreWebView2.ShowPrintUI(Microsoft.Web.WebView2.Core.CoreWebView2PrintDialogKind.Browser);
         else throw new InvalidOperationException("The print view is still loading.");
     });
+#endif
     public async Task<string?> CapturePhotoAsync(){
         if(!MediaPicker.Default.IsCaptureSupported)return null;
         var file=await MediaPicker.Default.CapturePhotoAsync();
@@ -56,7 +71,14 @@ public sealed class Storage : IPlatformService
 
     public Storage()
     {
-        Bar=new TitleBar {Title="Workspace",TrailingContent=identity,HeightRequest=42};
+#if WINDOWS
+        accountPill.Content=identity;
+        var badge=new Border {BackgroundColor=Color.FromArgb("#6442c5"),StrokeThickness=0,StrokeShape=new Microsoft.Maui.Controls.Shapes.RoundRectangle{CornerRadius=7},WidthRequest=26,HeightRequest=26,Content=monogram};
+        Bar=new TitleBar {
+            LeadingContent=new HorizontalStackLayout {Spacing=10,Padding=new Thickness(10,0),VerticalOptions=LayoutOptions.Center,Children={badge,companyName}},
+            TrailingContent=accountPill,HeightRequest=46
+        };
+#endif
         db.Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = "CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, revision INTEGER, body TEXT)";
@@ -88,6 +110,7 @@ public sealed class Storage : IPlatformService
         return true;
     }
 
+#if WINDOWS
     public string Excel(string json)
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -111,4 +134,5 @@ public sealed class Storage : IPlatformService
         book.SaveAs(path);
         return path;
     }
+#endif
 }

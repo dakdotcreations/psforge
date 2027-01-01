@@ -1,5 +1,8 @@
 name: Windows desktop
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: [".github/workflows/android.yml","NativeHost/Platforms/Android/**"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -17,7 +20,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -Type Directory -Force verification/Harness/wwwroot
-          Copy-Item WindowsHost/wwwroot/app.css verification/Harness/wwwroot/
+          Copy-Item NativeHost/wwwroot/app.css verification/Harness/wwwroot/
+          Copy-Item NativeHost/wwwroot/controls.js verification/Harness/wwwroot/
           dotnet build verification/Harness -c Release
           if ($LASTEXITCODE -ne 0) { throw "Harness build failed" }
           $server = Start-Process dotnet -RedirectStandardOutput harness.log -RedirectStandardError harness-errors.log -ArgumentList 'run --no-build --project verification/Harness -c Release' -PassThru
@@ -33,7 +37,7 @@ jobs:
             Get-Content harness-errors.log -Tail 10
           }
       - run: dotnet workload install maui-windows
-      - run: dotnet publish WindowsHost/DotForge.csproj -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:DebugType=None -p:DebugSymbols=false -o dist
+      - run: dotnet publish NativeHost/DotForge.csproj -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:DebugType=None -p:DebugSymbols=false -o dist
       - name: Verify Blazor startup and workflows
         shell: pwsh
         run: |
