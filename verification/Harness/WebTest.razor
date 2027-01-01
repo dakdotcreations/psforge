@@ -1,0 +1,9 @@
+@page "/"
+@using Microsoft.AspNetCore.Components.Web
+<!DOCTYPE html>
+<html><head><base href="/" /><link rel="stylesheet" href="app.css" /></head>
+<body>
+<Workshop.ShellView @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+<script>window.systemDark=()=>false;</script>
+<script src="_framework/blazor.web.js"></script>
+</body></html>

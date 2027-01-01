@@ -3,16 +3,18 @@ const {chromium}=require("playwright-core")
 const assert=require("node:assert/strict")
 const {randomUUID}=require("node:crypto")
 ;(async()=>{
- const browser=await chromium.connectOverCDP("http://127.0.0.1:9223")
+ const browser=await chromium.launch({channel:"msedge"})
+ const page=await browser.newPage()
+ page.on("pageerror",e=>console.log(e.message))
  try{
- const page=browser.contexts()[0].pages().find(p=>p.url().includes("0.0.0.1"))||browser.contexts()[0].pages()[0]
+ await page.goto("http://127.0.0.1:5179")
  page.setDefaultTimeout(10000)
  const text=t=>page.getByText(t,{exact:true}).first()
  const button=t=>page.getByRole("button",{name:t,exact:true}).first().click()
  const input=async(t,value)=>{
    const f=page.getByLabel(t,{exact:true}).first()
    await f.fill(value)
-   await f.blur()
+   await f.blur();await page.waitForTimeout(150)
  }
  const nav=t=>page.locator("aside").getByRole("button",{name:t,exact:true}).click()
  const confirm=async()=>{
@@ -59,6 +61,7 @@ const {randomUUID}=require("node:crypto")
  await text("Labour · 11,001 UGX").waitFor()
  const workers=page.locator(".service").first()
  await workers.getByText("+ Assign employee").click()
+ await workers.locator("input[type=number]").first().waitFor()
  await workers.getByText("+ Assign employee").click()
  await workers.locator("input[type=number]").nth(1).waitFor()
  assert.equal(await workers.locator("input[type=number]").first().inputValue(),"3501")
@@ -77,5 +80,5 @@ const {randomUUID}=require("node:crypto")
  await page.waitForFunction(()=>getComputedStyle(document.querySelector("tbody tr")).display==="block")
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  console.log("Desktop UI, allocations, templates and responsive cards passed")
- }finally{await browser.close()}
+ }catch(e){console.log((await page.locator("body").innerText()).slice(-850));throw e}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
