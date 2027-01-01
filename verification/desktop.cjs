@@ -6,6 +6,8 @@ const {randomUUID}=require("node:crypto")
  const browser=await chromium.launch({channel:"msedge"})
  const page=await browser.newPage()
  page.on("pageerror",e=>console.log(e.message))
+ page.on("console",m=>console.log(m.text().slice(0,350)))
+ page.on("response",r=>{if(r.status()>=400)console.log(r.url(),r.status())})
  try{
  await page.goto("http://127.0.0.1:5179")
  page.setDefaultTimeout(10000)

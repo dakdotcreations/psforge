@@ -1,6 +1,7 @@
 using Workshop;
 var builder=WebApplication.CreateBuilder(args);
-builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.WebHost.UseStaticWebAssets();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents(o=>o.DetailedErrors=true);
 builder.Services.AddScoped<IPlatformService,TestAdapter>();
 var app=builder.Build();
 app.UseStaticFiles();
