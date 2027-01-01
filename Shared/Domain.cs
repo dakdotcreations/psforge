@@ -168,7 +168,8 @@ public class Workspace
         return w;
     }
     public string NextNumber(ref int n){
-        while(Staff.Any(s=>s.Number==$"EMP-{n:000}"))n++;
+        var taken=Staff.Select(s=>s.Number).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        while(taken.Contains($"EMP-{n:000}"))n++;
         return $"EMP-{n++:000}";
     }
     public void PutRate(Rate r){

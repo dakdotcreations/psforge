@@ -31,8 +31,8 @@ public sealed class Storage : IPlatformService
             if(View?.Window is Window window)window.Title=company;
             Bar.BackgroundColor=Color.FromArgb(dark?"#18181c":"#f5f5f7");
             Bar.ForegroundColor=identity.TextColor=dark?Colors.White:Colors.Black;
-            if(Environment.GetEnvironmentVariable("PSFORGE_SMOKE") is string marker)
-                File.WriteAllText(marker,"ready");
+            if(Environment.GetEnvironmentVariable("PSFORGE_SMOKE")=="1")
+                File.WriteAllText(Path.Combine(Path.GetTempPath(),"psforge-ready.txt"),"ready");
         });
     }
     public Task SharePdfAsync()=>MainThread.InvokeOnMainThreadAsync(()=>{

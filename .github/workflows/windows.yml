@@ -17,15 +17,16 @@ jobs:
       - name: Verify Blazor startup
         shell: pwsh
         run: |
-          $env:PSFORGE_SMOKE = Join-Path $env:RUNNER_TEMP 'ready.txt'
+          $env:PSFORGE_SMOKE = '1'
+          $marker = Join-Path ([IO.Path]::GetTempPath()) 'psforge-ready.txt'
           $p = Start-Process dist/DotForge.exe -PassThru
           try {
             for ($i=0; $i -lt 60; $i++) {
               if ($p.HasExited) { throw 'App exited early' }
-              if (Test-Path $env:PSFORGE_SMOKE) { break }
+              if (Test-Path $marker) { break }
               Start-Sleep -Seconds 1
             }
-            if (!(Test-Path $env:PSFORGE_SMOKE)) { throw 'Blazor did not render' }
+            if (!(Test-Path $marker)) { throw 'Blazor did not render' }
           } finally {
             if (!$p.HasExited) { $p.Kill() }
           }
